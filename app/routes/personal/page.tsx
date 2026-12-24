@@ -39,6 +39,7 @@ export async function loader(args: Route.LoaderArgs) {
     return data(
       {
         account,
+        server,
         linked: true as const,
         devices: nodes
           .filter((node) => node.user?.id === user.id && node.tags.length === 0)
@@ -72,6 +73,10 @@ export async function loader(args: Route.LoaderArgs) {
 }
 
 export const action = personalAction;
+
+function quoteCommandArgument(value: string) {
+  return `"${value.replace(/["$`\\]/g, "\\$&")}"`;
+}
 
 export default function PersonalPage({ loaderData, actionData }: Route.ComponentProps) {
   const { account } = loaderData;
@@ -147,10 +152,14 @@ export default function PersonalPage({ loaderData, actionData }: Route.Component
               </Form>
               {newKey && (
                 <Callout title="Auth key created" variant="info">
-                  <p>Copy this key now. Its full value is only shown once.</p>
+                  <p>Copy and run this command on the device you want to connect.</p>
                   <div className="mt-2">
-                    <CodeBlock>{newKey}</CodeBlock>
+                    <CodeBlock>{`tailscale login --login-server=${quoteCommandArgument(loaderData.server)} --auth-key=${quoteCommandArgument(newKey)}`}</CodeBlock>
                   </div>
+                  <details className="mt-2">
+                    <summary className="cursor-pointer">Show auth key</summary>
+                    <CodeBlock className="mt-2">{newKey}</CodeBlock>
+                  </details>
                 </Callout>
               )}
               {actionData && !actionData.ok && (

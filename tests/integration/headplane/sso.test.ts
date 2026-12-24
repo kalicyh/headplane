@@ -115,7 +115,14 @@ describe.for(testedVersions())("single sign-on with Headscale %s", (version) => 
   });
 
   test("personal self-service scopes devices and keys to each SSO account", async () => {
-    const selfService = await headplane({ default_role: "personal" });
+    const publicUrl = "https://vpn.example.test:8443";
+    const selfService = await tailnet.headplane({
+      config: {
+        server: { base_url: HEADPLANE_URL },
+        headscale: { public_url: publicUrl },
+        oidc: { ...dex.headplaneOidc, default_role: "personal" },
+      },
+    });
     await selfService.signIn("owner");
 
     const alice = await signIn("alice@allowed.test", selfService);
@@ -210,6 +217,7 @@ describe.for(testedVersions())("single sign-on with Headscale %s", (version) => 
         data: {
           account: { email },
           linked: true,
+          server: publicUrl,
           devices: expect.arrayContaining([expect.objectContaining({ name: device })]),
           keys: [expect.objectContaining({ id: created[index].id })],
         },
