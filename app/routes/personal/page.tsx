@@ -1,11 +1,17 @@
 import { data, Form, redirect, useNavigation } from "react-router";
 
 import Button from "~/components/button";
+import Callout from "~/components/callout";
+import Chip from "~/components/chip";
 import CodeBlock from "~/components/code-block";
-import { authContext } from "~/server/context";
+import NumberInput from "~/components/number-input";
+import PageHeader from "~/components/page-header";
+import StatusCircle from "~/components/status-circle";
+import { SwitchField } from "~/components/switch";
+import { Table, TableBody, TableCell, TableHeader } from "~/components/table";
+import Header from "~/layout/header";
 import { ActionError } from "~/server/web/actions";
 
-import { SignedIn } from "../auth/login/shell";
 import type { Route } from "./+types/page";
 import { personalAccess } from "./access";
 import { personalAction } from "./actions";
@@ -16,15 +22,11 @@ export function headers() {
 
 export async function loader(args: Route.LoaderArgs) {
   try {
-    await args.context.get(authContext).require(args.request);
-  } catch {
-    return redirect("/login");
-  }
-
-  try {
     const { principal, api, user, server } = await personalAccess(args);
     const account = {
       name: principal.profile.name,
+      picture: principal.profile.picture,
+      subject: principal.user.subject,
       email: principal.profile.email,
       username: user?.name ?? principal.profile.username,
     };
@@ -61,7 +63,10 @@ export async function loader(args: Route.LoaderArgs) {
       { headers: headers() },
     );
   } catch (error) {
-    if (error instanceof ActionError) throw data(error.message, { status: error.status });
+    if (error instanceof ActionError) {
+      if (error.status === 401) return redirect("/login");
+      throw data(error.message, { status: error.status });
+    }
     throw error;
   }
 }
@@ -74,128 +79,146 @@ export default function PersonalPage({ loaderData, actionData }: Route.Component
   const newKey = actionData?.ok ? actionData.data?.key : undefined;
 
   return (
-    <main className="container mx-auto max-w-3xl space-y-8 px-4 py-8">
-      <header>
-        <h1 className="text-2xl font-semibold">个人自助</h1>
-        <p className="text-muted mt-2">
-          {account.name} {account.username && <>· {account.username}</>}
-        </p>
-        {account.email && <p className="text-muted">{account.email}</p>}
-      </header>
-      {loaderData.linked ? (
-        <>
-          <section aria-labelledby="personal-devices" className="space-y-3">
-            <h2 className="text-lg font-semibold" id="personal-devices">
-              我的设备
-            </h2>
-            {loaderData.devices.length === 0 ? (
-              <p className="text-muted">还没有个人设备。</p>
-            ) : (
-              <ul className="border-line divide-line divide-y rounded-md border">
-                {loaderData.devices.map((device) => (
-                  <li
-                    className="flex flex-wrap items-center justify-between gap-3 p-3"
-                    key={device.id}
-                  >
-                    <span>
-                      <strong>{device.name}</strong>
-                      <span className="text-muted block text-sm">
-                        {device.addresses.join(" · ")}
-                      </span>
-                    </span>
-                    <span className="text-sm">{device.online ? "在线" : "离线"}</span>
-                  </li>
-                ))}
-              </ul>
-            )}
-          </section>
-          <section aria-labelledby="personal-keys" className="space-y-3">
-            <h2 className="text-lg font-semibold" id="personal-keys">
-              我的预授权密钥
-            </h2>
-            <Form className="flex flex-wrap items-end gap-4" method="POST">
-              <label className="flex flex-col gap-1">
-                有效期（天）
-                <input
-                  className="border-line focus-ring w-24 rounded-md border px-2 py-1"
-                  defaultValue={1}
-                  min={1}
-                  name="expiry"
-                  required
-                  type="number"
-                />
-              </label>
-              <label className="flex items-center gap-2 py-2">
-                <input name="reusable" type="checkbox" />
-                可重复使用
-              </label>
-              <label className="flex items-center gap-2 py-2">
-                <input name="ephemeral" type="checkbox" />
-                临时设备
-              </label>
-              <Button
-                disabled={pending}
-                name="intent"
-                type="submit"
-                value="create"
-                variant="primary"
-              >
-                创建密钥
-              </Button>
-            </Form>
-            {newKey && (
-              <div>
-                <p className="mb-1">请复制新密钥，离开页面后将无法再次查看完整值。</p>
-                <CodeBlock>{newKey}</CodeBlock>
+    <>
+      <Header user={account} />
+      <main className="container mt-4 mb-24 space-y-8">
+        <PageHeader
+          title="Personal self-service"
+          description={[account.name, account.username, account.email].filter(Boolean).join(" · ")}
+        />
+        {loaderData.linked ? (
+          <>
+            <section aria-label="My devices">
+              <PageHeader isSubpage title="My devices" className="mb-2" />
+              {loaderData.devices.length === 0 ? (
+                <p className="text-muted text-sm">No personal devices yet.</p>
+              ) : (
+                <Table>
+                  <thead>
+                    <tr>
+                      <TableHeader>Name</TableHeader>
+                      <TableHeader>Addresses</TableHeader>
+                      <TableHeader>Status</TableHeader>
+                    </tr>
+                  </thead>
+                  <TableBody>
+                    {loaderData.devices.map((device) => (
+                      <tr key={device.id}>
+                        <TableCell className="font-medium">{device.name}</TableCell>
+                        <TableCell className="text-muted">{device.addresses.join(" · ")}</TableCell>
+                        <TableCell>
+                          <span className="flex items-center gap-2">
+                            <StatusCircle isOnline={device.online} />
+                            {device.online ? "Online" : "Offline"}
+                          </span>
+                        </TableCell>
+                      </tr>
+                    ))}
+                  </TableBody>
+                </Table>
+              )}
+            </section>
+            <section aria-label="My pre-auth keys" className="space-y-4">
+              <PageHeader isSubpage title="My pre-auth keys" className="mb-2" />
+              <Form className="flex flex-wrap items-end gap-x-6 gap-y-4" method="POST">
+                <div className="w-36">
+                  <NumberInput
+                    defaultValue={1}
+                    label="Expiry (days)"
+                    max={365_000}
+                    min={1}
+                    name="expiry"
+                    required
+                  />
+                </div>
+                <div className="mb-1.5 flex flex-wrap gap-x-6 gap-y-3 text-sm">
+                  <SwitchField label="Reusable" name="reusable" />
+                  <SwitchField label="Ephemeral" name="ephemeral" />
+                </div>
+                <Button
+                  disabled={pending}
+                  name="intent"
+                  type="submit"
+                  value="create"
+                  variant="primary"
+                >
+                  Create auth key
+                </Button>
+              </Form>
+              {newKey && (
+                <Callout title="Auth key created" variant="info">
+                  <p>Copy this key now. Its full value is only shown once.</p>
+                  <div className="mt-2">
+                    <CodeBlock>{newKey}</CodeBlock>
+                  </div>
+                </Callout>
+              )}
+              {actionData && !actionData.ok && (
+                <Callout variant="error">{Object.values(actionData.errors).join(" ")}</Callout>
+              )}
+              {actionData?.ok && !newKey && <Callout>Auth key expired.</Callout>}
+              {loaderData.keys.length === 0 ? (
+                <p className="text-muted text-sm">No pre-auth keys yet.</p>
+              ) : (
+                <Table>
+                  <thead>
+                    <tr>
+                      <TableHeader>Key</TableHeader>
+                      <TableHeader>Type</TableHeader>
+                      <TableHeader>Status</TableHeader>
+                      <TableHeader>Expires</TableHeader>
+                      <TableHeader>
+                        <span className="sr-only">Actions</span>
+                      </TableHeader>
+                    </tr>
+                  </thead>
+                  <TableBody>
+                    {loaderData.keys.map((key) => (
+                      <tr key={key.id}>
+                        <TableCell className="font-medium">#{key.id}</TableCell>
+                        <TableCell>
+                          <div className="flex flex-wrap gap-1">
+                            <Chip text={key.reusable ? "Reusable" : "One-time"} />
+                            {key.ephemeral && <Chip text="Ephemeral" />}
+                          </div>
+                        </TableCell>
+                        <TableCell>
+                          {key.expired ? "Expired" : key.used && !key.reusable ? "Used" : "Active"}
+                        </TableCell>
+                        <TableCell className="text-muted" suppressHydrationWarning>
+                          {new Date(key.expiration).toLocaleString()}
+                        </TableCell>
+                        <TableCell className="text-right">
+                          {!key.expired && (!key.used || key.reusable) && (
+                            <Form method="POST">
+                              <input name="key_id" type="hidden" value={key.id} />
+                              <Button disabled={pending} name="intent" type="submit" value="expire">
+                                Expire
+                              </Button>
+                            </Form>
+                          )}
+                        </TableCell>
+                      </tr>
+                    ))}
+                  </TableBody>
+                </Table>
+              )}
+            </section>
+          </>
+        ) : (
+          <section className="max-w-prose">
+            <Callout title="Connect your first device" variant="info">
+              <p>
+                In Tailscale, connect to this server using the same Gitea account, then refresh this
+                page.
+              </p>
+              <div className="mt-2">
+                <CodeBlock>{`tailscale up --login-server=${loaderData.server}`}</CodeBlock>
               </div>
-            )}
-            {actionData && !actionData.ok && (
-              <p role="alert">{Object.values(actionData.errors).join(" ")}</p>
-            )}
-            {actionData?.ok && !newKey && <p role="status">密钥已作废。</p>}
-            {loaderData.keys.length === 0 ? (
-              <p className="text-muted">还没有预授权密钥。</p>
-            ) : (
-              <ul className="border-line divide-line divide-y rounded-md border">
-                {loaderData.keys.map((key) => (
-                  <li
-                    className="flex flex-wrap items-center justify-between gap-3 p-3"
-                    key={key.id}
-                  >
-                    <div>
-                      <span>
-                        密钥 #{key.id} · {key.reusable ? "可重复使用" : "一次性"}
-                        {key.ephemeral ? " · 临时设备" : ""}
-                      </span>
-                      <span className="text-muted block text-sm" suppressHydrationWarning>
-                        {key.expired ? "已过期" : key.used && !key.reusable ? "已使用" : "可使用"} ·{" "}
-                        {new Date(key.expiration).toLocaleString()}
-                      </span>
-                    </div>
-                    {!key.expired && (!key.used || key.reusable) && (
-                      <Form method="POST">
-                        <input name="key_id" type="hidden" value={key.id} />
-                        <Button disabled={pending} name="intent" type="submit" value="expire">
-                          作废
-                        </Button>
-                      </Form>
-                    )}
-                  </li>
-                ))}
-              </ul>
-            )}
+            </Callout>
           </section>
-        </>
-      ) : (
-        <section className="space-y-3">
-          <h2 className="text-lg font-semibold">连接首台设备</h2>
-          <p className="text-muted">
-            在 Tailscale 客户端连接此服务，使用同一个 Gitea 账号完成首次注册，再刷新此页。
-          </p>
-          <CodeBlock>{`tailscale up --login-server=${loaderData.server}`}</CodeBlock>
-        </section>
-      )}
-      <SignedIn name={account.name} />
-    </main>
+        )}
+      </main>
+    </>
   );
 }

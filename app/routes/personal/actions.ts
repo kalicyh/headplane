@@ -23,8 +23,15 @@ export const personalAction = createAction({
   async setup(args) {
     const origin = args.request.headers.get("Origin");
     const baseUrl = args.context.get(appConfigContext).server.base_url;
-    // TLS can terminate at the reverse proxy while the backend receives HTTP.
-    if (origin !== null && origin !== new URL(baseUrl ?? args.request.url).origin) {
+    const requestOrigin = new URL(args.request.url).origin;
+    const canonicalOrigin = baseUrl ? new URL(baseUrl).origin : requestOrigin;
+    const fetchSite = args.request.headers.get("Sec-Fetch-Site");
+    // The HTTP runtime aligns Origin to the listener scheme after proxy TLS termination.
+    // Fetch Metadata preserves the browser’s original site relationship.
+    if (
+      (fetchSite !== null && fetchSite !== "same-origin") ||
+      (origin !== null && origin !== requestOrigin && origin !== canonicalOrigin)
+    ) {
       throw new ActionError("Invalid request origin.", 403);
     }
     const { principal, api, user } = await personalAccess(args);

@@ -44,6 +44,8 @@
 
 ## Fixes
 
+- The personal self-service page uses the same layout and controls as Headplane, and its auth key forms work behind HTTPS reverse proxies.
+
 - The agent no longer crashes when Headscale sends it a machine without an address, such as one whose stored address is outside Headscale's current prefixes. It skips that machine and keeps syncing the rest (closes [#728](https://github.com/tale/headplane/issues/728)).
 - The agent now trusts the same extra certificate authorities as Headplane, from `NODE_EXTRA_CA_CERTS` and `headscale.tls_cert_path`, so it can connect to a Headscale that uses a private CA. Public certificates stay trusted (closes [#706](https://github.com/tale/headplane/issues/706)).
 - A tab left open after its session expires no longer causes a server error each time it retries live updates. The stream now answers 401, and the next page load goes to the sign-in page.

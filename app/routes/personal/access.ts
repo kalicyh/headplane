@@ -12,7 +12,9 @@ import { matchesOidcIdentity } from "~/server/web/headscale-identity";
 
 export async function personalAccess({ request, context }: LoaderFunctionArgs) {
   const auth = context.get(authContext);
-  const principal = await auth.require(request);
+  const principal = await auth.require(request).catch(() => {
+    throw new ActionError("Your session has ended. Sign in again.", 401);
+  });
   if (!isPersonalPrincipal(principal) || principal.kind !== "oidc") {
     throw new ActionError("Personal self-service requires an eligible SSO account.", 403);
   }

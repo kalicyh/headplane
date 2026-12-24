@@ -147,11 +147,13 @@ describe.for(testedVersions())("single sign-on with Headscale %s", (version) => 
     const [eveDevice] = (await tailnet.api.nodes.list()).filter(
       (node) => node.user?.id === eveUser.id,
     );
-    async function submit(as: string, form: Record<string, string>) {
+    const listenerOrigin = "http://listener.test";
+    async function submit(as: string, form: Record<string, string>, origin = HEADPLANE_URL) {
       return selfService.call(personalAction, "/personal", {
         as,
         form,
-        headers: { Origin: HEADPLANE_URL },
+        requestOrigin: listenerOrigin,
+        headers: { Origin: origin, "Sec-Fetch-Site": "same-origin" },
       });
     }
 
@@ -162,13 +164,25 @@ describe.for(testedVersions())("single sign-on with Headscale %s", (version) => 
     });
     expect(statusOf(crossOrigin)).toBe(403);
 
+    const crossScheme = await selfService.call(personalAction, "/personal", {
+      as: alice.cookie,
+      form: { intent: "create", expiry: "1" },
+      requestOrigin: listenerOrigin,
+      headers: { Origin: listenerOrigin, "Sec-Fetch-Site": "cross-site" },
+    });
+    expect(statusOf(crossScheme)).toBe(403);
+
     const created = await Promise.all(
-      testAccounts.map(async ({ session, user }) => {
-        const result = await submit(session.cookie, {
-          intent: "create",
-          expiry: "1",
-          reusable: "on",
-        });
+      testAccounts.map(async ({ session, user }, index) => {
+        const result = await submit(
+          session.cookie,
+          {
+            intent: "create",
+            expiry: "1",
+            reusable: "on",
+          },
+          index === 0 ? listenerOrigin : HEADPLANE_URL,
+        );
         expect(statusOf(result)).toBe(200);
         expect(result).toMatchObject({
           data: { ok: true, data: { key: expect.stringMatching(/\S/) } },
